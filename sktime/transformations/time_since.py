@@ -234,33 +234,19 @@ class TimeSince(BaseTransformer):
         time_index = _get_time_index(X)
 
         Xt = pd.DataFrame(index=X.index)
+        if self.start_ and self.to_numeric and isinstance(time_index, pd.DatetimeIndex):
+            # Convert the datetime index once, independently of the reference time.
+            # Strip frequency multipliers before looking up the period alias.
+            freq_ = _remove_digits_from_str(self.freq_)
+            freq_period = get_period_alias(freq_)
+            time_index_period = time_index.to_period(freq=freq_period)
+
         for start_ in self.start_:
             if self.to_numeric:
                 if isinstance(time_index, pd.DatetimeIndex):
-                    # To support calculating integer time differences when `freq`
-                    # is not compatible with timedelta type (e.g., "M", "MS", "Y")
-                    # X.index and `start` are first converted to pandas Period.
-
-                    # Infer the freq needed to convert to period. We use the
-                    # `get_period_alas` helper method from Pandas. This method
-                    # maps from a frequency that is compatible with a datetime
-                    # index to one that is compatible with a period index
-                    # (e.g., "MS" -> "M"). We must strip the freq str of any
-                    # integer multiplier (e.g., "15T" -> "T"). This is needed so that
-                    # `get_period_alias` returns the correct result.
-                    # If `get_period_alias` receives a freq str with a multiplier
-                    # (e.g., "15T") it returns `None` which causes errors downstream.
-                    freq_ = _remove_digits_from_str(self.freq_)
-                    freq_period = get_period_alias(freq_)
-
-                    # Convert `start` and `time_index` to period.
-                    # Casting `start_` to PeriodIndex using pd.period_range
-                    # here so we can later cast it to an int using
-                    # `astype(int)` in _get_period_diff_as_int().
                     start_period = pd.period_range(
                         start=start_, periods=1, freq=freq_period
                     )
-                    time_index_period = time_index.to_period(freq=freq_period)
                     # Compute time differences.
                     time_deltas = _get_period_diff_as_int(
                         time_index_period, start_period

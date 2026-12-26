@@ -306,3 +306,34 @@ def test_fit_transform_datetime_daily_idx_panel_multiple_starts_output(
         index=df_datetime_daily_idx_panel.index,
     )
     assert_frame_equal(Xt, expected)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TimeSince),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_datetime_period_conversion_reused(df_datetime_monthly_idx, monkeypatch):
+    """Convert the datetime index to periods once for all reference times."""
+    X = df_datetime_monthly_idx
+    starts = ["2000-01-01", "2000-02-01", "2000-03-01"]
+    transformer = TimeSince(start=starts).fit(X)
+
+    to_period = pd.DatetimeIndex.to_period
+    calls = []
+
+    def count_conversion(index, *args, **kwargs):
+        calls.append(1)
+        return to_period(index, *args, **kwargs)
+
+    monkeypatch.setattr(pd.DatetimeIndex, "to_period", count_conversion)
+    Xt = transformer._transform(X)
+    expected = pd.DataFrame(
+        {
+            "time_since_2000-01-01 00:00:00": [0, 1, 2, 3, 4],
+            "time_since_2000-02-01 00:00:00": [-1, 0, 1, 2, 3],
+            "time_since_2000-03-01 00:00:00": [-2, -1, 0, 1, 2],
+        },
+        index=X.index,
+    )
+    assert_frame_equal(Xt, expected)
+    assert len(calls) == 1
